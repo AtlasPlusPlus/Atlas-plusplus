@@ -24,8 +24,6 @@ from . import field
 from .shared_def import *
 from .. import config
 
-_FUZZ_INPUT_FD = "stdin"
-
 SEMANTIC_HINTS = ("path", "size", "array-len")
 ALL_SEMANTIC_HINTS = frozenset(SEMANTIC_HINTS)
 
@@ -527,7 +525,7 @@ class Harness:
         fp_content = fp_var.get_buf()
         codes += self._create_length_var_with_fuzz_input(fp_size)
         codes.append(f"auto {fp_content}" + "{new " + f"char[8*{fp_size}]" + "};")
-        codes.append(f"fread({fp_content}, sizeof(char), 8*{fp_size}, {_FUZZ_INPUT_FD});")
+        codes.append(f"atlas_read({fp_content}, sizeof(char), 8*{fp_size});")
         self._created_vars.add(fp_content)
         self._alloced_vars.add(fp_content)
 
@@ -547,7 +545,7 @@ class Harness:
             assert var_desc != "V"
             ctype = "j" + dex_types.TYPE_DESCRIPTOR[var_desc]
             codes.append(ctype + " " + var.name + r"{};")
-            codes.append(f"fread(&{var}, sizeof({ctype}), 1, {_FUZZ_INPUT_FD});")
+            codes.append(f"atlas_read(&{var}, sizeof({ctype}), 1);")
         elif var_desc == "Ljava/lang/String;":  # String
             length_var = var.get_length()
             if length_var not in self._created_vars:
@@ -560,7 +558,7 @@ class Harness:
                 codes.append(
                     f"auto {buf_var}" + "{new " + f"char[{length_var} + 1]" + "{}" + "};"
                 )
-                codes.append(f"fread({buf_var}, sizeof(char), {length_var}, {_FUZZ_INPUT_FD});")
+                codes.append(f"atlas_read({buf_var}, sizeof(char), {length_var});")
             codes.append(f"auto {var}" + "{" + f"env->NewStringUTF({buf_var})" + "};")
         elif var_desc == "Ljava/nio/ByteBuffer;":  # ByteBuffer
             length_var = var.get_length()
@@ -571,7 +569,7 @@ class Harness:
                 self._created_vars.add(buf_var)
                 self._alloced_vars.add(buf_var)
                 codes.append(f"auto {buf_var}" + "{new " + f"jbyte[{length_var}]" + "};")
-                codes.append(f"fread({buf_var}, sizeof(jbyte), {length_var}, {_FUZZ_INPUT_FD});")
+                codes.append(f"atlas_read({buf_var}, sizeof(jbyte), {length_var});")
             codes.append(
                 f"auto {var}" + "{" + f"env->NewDirectByteBuffer({buf_var}, {length_var})" + "};"
             )
@@ -616,7 +614,7 @@ class Harness:
                 self._alloced_vars.add(buf_var)
                 ctype = "j" + dex_types.TYPE_DESCRIPTOR[var_desc[1:]]
                 codes.append(f"auto {buf_var}" + "{new " + f"{ctype}[{length_var}]" + "};")
-                codes.append(f"fread({buf_var}, sizeof({ctype}), {length_var}, {_FUZZ_INPUT_FD});")
+                codes.append(f"atlas_read({buf_var}, sizeof({ctype}), {length_var});")
                 codes.append(
                     f"env->Set{dex_types.TYPE_DESCRIPTOR[var_desc[1:]].capitalize()}ArrayRegion({var}, 0, {length_var}, {buf_var});"
                 )
@@ -1193,11 +1191,13 @@ class Harness:
             def fill_fuzz_script(filename: str) -> None:
                 file = Path(os.path.join(harness_path, filename))
                 inst_ranges = ",".join(f"{config.LIB64_PATH}/{lib}" for lib in _instrument_libs)
+                inst_libs = " ".join(_instrument_libs)
                 replace_old_string_with_new_string(
                     file,
                     [
                         ("LD_LIBRARY_PATH=", f"{config.LIB64_PATH}:/system/lib64"),
                         ("AFL_QEMU_INST_RANGES=", inst_ranges),
+                        ("ATLAS_INST_LIBS=", inst_libs),
                     ],
                 )
 
@@ -1228,6 +1228,7 @@ class Harness:
             # instrument target library in fuzz.sh's `AFL_QEMU_INST_RANGES`
             fill_fuzz_script("quick_fuzz.sh")
             fill_fuzz_script("slow_fuzz.sh")
+            fill_fuzz_script("libafl_fuzz.sh")
 
         # create/find destination harness path
         classname = classname.removeprefix("L").removesuffix(";").replace("/", "_")
@@ -1279,7 +1280,7 @@ class Harness:
             f.write(
                 "void check_JNI_exception() {\n\tif (env->ExceptionCheck()) {\n\t\tenv->ExceptionDescribe();\n\texit(0);\n\t}\n}\n"
             )
-            f.write("void fuzz_one_input() {\n")
+            f.write("void run_one_input() {\n")
             for art_code in self._art_codes:
                 for code in art_code:
                     f.write("\t" + code + "\n")
@@ -1302,7 +1303,7 @@ class Harness:
             f.write('const char APK_PATH[]{"' + apk_path + '"};\n')
             f.write("void cleanup() { jnimock::garbage_collect(); }\n")
             f.write("void check_JNI_exception() { }\n")
-            f.write("void fuzz_one_input() {\n")
+            f.write("void run_one_input() {\n")
             for mock_code in self._mock_codes:
                 for code in mock_code:
                     f.write("\t" + code.replace("env->", "jnimock::env->") + "\n")
