@@ -2,6 +2,6 @@ CXX=/opt/android-ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-and
 LDFLAGS=-L/system/lib64 -Wl,-rpath=/system/lib64 -ljnimock
 
 main: main.cpp harness.cpp
-	$(CXX) $^ -o $@ $(LDFLAGS)
+	$(CXX) $^ -o $@ $(LDFLAGS) -rdynamic
 clean:
 	$(RM) main
