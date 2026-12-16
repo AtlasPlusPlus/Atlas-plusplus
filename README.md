@@ -42,7 +42,7 @@ names also identify disabled hints, for example `0_all_on`, `1_path_off`, or
 
 Check `reproduce.txt` for reproduction.
 
-### LibAFL QEMU fuzzing
+### LibAFL QEMU fuzzing (experimental)
 
 Generated harnesses also support the LibAFL QEMU usermode driver. The input
 contract is shared with the AFL++ path:
@@ -62,5 +62,4 @@ LIBAFL_DIR=/path/to/LibAFL ./tools/atlas_fuzz/build.sh
 ATLAS_FUZZ_BIN=/path/to/atlas-fuzz ./libafl_fuzz.sh
 ```
 
-See `tools/atlas_fuzz/README.md` for driver details and the current crash
-recovery limitation.
+See `tools/atlas_fuzz/README.md` for driver details
